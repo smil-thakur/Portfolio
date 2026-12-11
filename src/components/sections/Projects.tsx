@@ -1,110 +1,107 @@
-import { motion } from "framer-motion";
-import { useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { useRef, useState } from "react";
+import { motion, AnimatePresence, useMotionValue, useSpring } from "framer-motion";
 import { projectsData, type ProjectData } from "../../data/portfolio";
+import { FadeIn, SectionHeading } from "../Reveal";
 import { ProjectModal } from "../ProjectModal";
-
-const GithubIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.2c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
-);
-
-const YoutubeIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/><polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"/></svg>
-);
-
-function TileImage({ src, alt }: { src: string; alt: string }) {
-  const [loaded, setLoaded] = useState(false);
-
-  return (
-    <div className="relative mb-6 w-full h-48 md:h-64 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800">
-      {!loaded && (
-        <div className="absolute inset-0 animate-pulse bg-stone-300/50 dark:bg-stone-700/50" />
-      )}
-      <motion.img
-        src={src}
-        alt={alt}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: loaded ? 1 : 0 }}
-        transition={{ duration: 0.5 }}
-        onLoad={() => setLoaded(true)}
-        className="w-full h-full object-cover object-top grayscale group-hover:grayscale-0 transition-all duration-700 hover:scale-105"
-      />
-    </div>
-  );
-}
+import { TapArrow, TouchHint } from "../TapArrow";
 
 export default function Projects() {
-  const [selectedProject, setSelectedProject] = useState<ProjectData | null>(null);
+  const [selected, setSelected] = useState<ProjectData | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // The preview image trails the pointer inside the list.
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const px = useSpring(mx, { stiffness: 150, damping: 20, mass: 0.6 });
+  const py = useSpring(my, { stiffness: 150, damping: 20, mass: 0.6 });
+
+  const onMove = (e: React.PointerEvent) => {
+    const rect = listRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    mx.set(e.clientX - rect.left);
+    my.set(e.clientY - rect.top);
+  };
+
+  const preview = hovered !== null ? projectsData[hovered] : null;
 
   return (
-    <section id="projects" className="py-24 px-6 relative z-10 w-full max-w-5xl mx-auto">
-      <ProjectModal 
-        isOpen={!!selectedProject} 
-        onClose={() => setSelectedProject(null)} 
-        project={selectedProject} 
-      />
+    <section id="projects" className="mx-auto w-full max-w-6xl scroll-mt-24 px-6 py-28 md:px-10 md:py-40">
+      <SectionHeading index="03" title="Things I've *made.*" kicker="Projects" />
 
-      <motion.div
-        initial={{ opacity: 0, y: 40 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-100px" }}
-        transition={{ duration: 0.6 }}
-        className="bg-stone-50/60 dark:bg-stone-900/40 backdrop-blur-md rounded-3xl p-8 md:p-12 border border-stone-200/50 dark:border-stone-800/50 shadow-sm"
-      >
-        <div className="flex items-end justify-between mb-12">
-          <h2 className="text-3xl md:text-5xl font-bold tracking-tight">Selected Work</h2>
-        </div>
+      <TouchHint>Tap a project to see the details</TouchHint>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {projectsData.map((project, i) => (
-            <motion.div
-              key={project.title}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.1 }}
-              onClick={() => setSelectedProject(project)}
-              className="group p-6 rounded-2xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 transition-colors hover:border-stone-400 dark:hover:border-stone-500 flex flex-col h-full cursor-pointer"
-            >
-              {project.image && (
-                <TileImage src={project.image} alt={`${project.title} Screenshot`} />
-              )}
-              
-              <div className="flex justify-between items-start mb-4">
-                <h3 className="text-xl font-bold">{project.title}</h3>
-                <div className="flex gap-3 text-stone-500">
-                  {project.github && (
-                    <a href={project.github} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors">
-                      <GithubIcon />
-                    </a>
-                  )}
-                  {project.link && (
-                    <a href={project.link} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors">
-                      <ExternalLink size={20} />
-                    </a>
-                  )}
-                  {project.youtube && (
-                    <a href={project.youtube} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors">
-                      <YoutubeIcon />
-                    </a>
-                  )}
-                </div>
-              </div>
-              <p className="text-sm font-mono text-stone-700 dark:text-stone-300 mb-4 font-medium">{project.duration}</p>
-              <p className="text-stone-800 dark:text-stone-200 mb-6 flex-grow font-medium leading-relaxed">
-                {project.description}
-              </p>
-              <div className="flex flex-wrap gap-2 mt-auto">
-                {project.tech.map((t) => (
-                  <span key={t} className="px-2 py-1 bg-stone-200 dark:bg-stone-800 rounded text-xs font-bold text-stone-800 dark:text-stone-200">
-                    {t}
+      <div ref={listRef} className="relative" onPointerMove={onMove} onPointerLeave={() => setHovered(null)}>
+        <ul className="border-t border-line">
+          {projectsData.map((p, i) => (
+            <FadeIn as="li" key={p.slug} delay={i * 0.04}>
+              <button
+                type="button"
+                data-cursor="Open"
+                onClick={() => setSelected(p)}
+                onPointerEnter={() => setHovered(i)}
+                onFocus={() => setHovered(i)}
+                onBlur={() => setHovered(null)}
+                className="group grid w-full grid-cols-[2.5rem_1fr_auto] items-baseline gap-x-4 border-b border-line py-8 text-left transition-colors touch:active:bg-ink/5 md:grid-cols-[10rem_1fr_auto_auto] md:py-10"
+              >
+                <span className="font-mono text-xs text-faint">{String(i + 1).padStart(2, "0")}</span>
+
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-baseline gap-x-4">
+                    <span className="font-serif text-4xl leading-none tracking-[-0.015em] transition-[transform,font-style] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-2 group-hover:italic md:text-6xl">
+                      {p.title}
+                    </span>
+                    {p.note && <span className="eyebrow !text-[10px]">Private</span>}
                   </span>
-                ))}
-              </div>
-            </motion.div>
+                  <span className="mt-3 block text-[15px] text-muted transition-colors duration-300 group-hover:text-ink">
+                    {p.tagline}
+                  </span>
+                  <span className="mt-4 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-faint">
+                    {p.tech.map((t) => (
+                      <span key={t}>{t}</span>
+                    ))}
+                  </span>
+                </span>
+
+                <span className="col-start-2 mt-4 font-mono text-xs text-muted md:col-start-3 md:mt-0">{p.year}</span>
+                <TapArrow className="col-start-3 row-start-1 self-center md:col-start-4" />
+              </button>
+            </FadeIn>
           ))}
-        </div>
-      </motion.div>
+        </ul>
+
+        {/* Floating preview, desktop only */}
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0 z-20 hidden md:block"
+          style={{ x: px, y: py }}
+        >
+          <AnimatePresence>
+            {preview && (
+              <motion.div
+                key={preview.slug}
+                initial={{ opacity: 0, scale: 0.85, rotate: -4 }}
+                animate={{ opacity: 1, scale: 1, rotate: -2 }}
+                exit={{ opacity: 0, scale: 0.9, rotate: 0 }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute left-10 top-[-7rem] w-[20rem] overflow-hidden rounded-xl border border-line bg-paper shadow-[0_30px_60px_-20px_rgba(0,0,0,0.35)]"
+              >
+                {preview.image ? (
+                  <img src={preview.image} alt="" className="aspect-[16/10] w-full object-cover" />
+                ) : (
+                  // Projects without a screenshot get a typographic card.
+                  <div className="flex aspect-[16/10] w-full flex-col justify-between bg-[radial-gradient(rgb(var(--dot)/0.18)_1px,transparent_1px)] p-6 [background-size:14px_14px]">
+                    <span className="eyebrow">{preview.duration}</span>
+                    <span className="font-serif text-4xl italic leading-none">{preview.title}</span>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+      </div>
+
+      <ProjectModal isOpen={selected !== null} onClose={() => setSelected(null)} project={selected} />
     </section>
   );
 }

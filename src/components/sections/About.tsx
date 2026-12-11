@@ -1,58 +1,51 @@
-import { motion } from "framer-motion";
 import { aboutData } from "../../data/portfolio";
+import { FadeIn, SectionHeading } from "../Reveal";
 
 export default function About() {
   return (
-    <section id="about" className="py-24 px-6 relative z-10">
-      <div className="max-w-5xl mx-auto w-full">
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.6 }}
-          className="bg-stone-50/60 dark:bg-stone-900/40 backdrop-blur-md rounded-3xl p-8 md:p-12 border border-stone-200/50 dark:border-stone-800/50 shadow-sm"
-        >
-          <h2 className="text-3xl md:text-5xl font-bold tracking-tight mb-12">About & Skills</h2>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-            <div>
-              <p className="text-lg text-stone-800 dark:text-stone-200 leading-relaxed mb-6 font-medium">
-                {aboutData.description}
-              </p>
-              <div className="space-y-4">
-                <h3 className="font-semibold text-xl">Education</h3>
-                <div>
-                  <p className="font-bold">{aboutData.education.university}</p>
-                  <p className="text-stone-700 dark:text-stone-300 text-sm font-medium">{aboutData.education.degree} • CGPA: {aboutData.education.cgpa}</p>
-                  <p className="text-stone-600 dark:text-stone-400 text-sm font-medium">{aboutData.education.duration}</p>
-                </div>
-              </div>
-            </div>
+    <section id="about" className="mx-auto w-full max-w-6xl scroll-mt-24 px-6 py-28 md:px-10 md:py-40">
+      <SectionHeading index="01" title="Owning the *whole* problem." kicker="About" />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              {aboutData.skills.map((skillGroup, i) => (
-                <motion.div 
-                  key={skillGroup.category}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: i * 0.1 }}
-                >
-                  <h3 className="font-bold mb-3 border-b border-stone-200 dark:border-stone-800 pb-2">
-                    {skillGroup.category}
-                  </h3>
-                  <ul className="space-y-2">
-                    {skillGroup.items.map((item) => (
-                      <li key={item} className="text-stone-800 dark:text-stone-200 text-sm font-medium">
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </motion.div>
-              ))}
-            </div>
+      <div className="md:pl-[11rem]">
+        <div className="grid gap-20 lg:grid-cols-[1.35fr_1fr]">
+          <div className="space-y-6 text-lg leading-relaxed text-muted md:text-xl">
+            {aboutData.paragraphs.map((p, i) => (
+              <FadeIn key={i} delay={i * 0.1}>
+                <p className={i === 0 ? "text-ink" : undefined}>{p}</p>
+              </FadeIn>
+            ))}
+
+            <FadeIn delay={0.2} className="!mt-14 grid gap-6 border-t border-line pt-8 sm:grid-cols-2">
+              <div>
+                <p className="eyebrow mb-2">Education</p>
+                <p className="text-base text-ink">{aboutData.education.degree}</p>
+                <p className="text-sm">
+                  {aboutData.education.university} · CGPA {aboutData.education.cgpa}
+                </p>
+              </div>
+              <div>
+                <p className="eyebrow mb-2">Recognition</p>
+                <p className="text-base text-ink">{aboutData.award}</p>
+              </div>
+            </FadeIn>
           </div>
-        </motion.div>
+
+          <dl className="space-y-7">
+            {aboutData.skills.map((s, i) => (
+              <FadeIn key={s.category} delay={0.05 * i} className="border-b border-line pb-6">
+                <dt className="eyebrow mb-2">{s.category}</dt>
+                <dd className="font-serif text-2xl leading-snug">
+                  {s.items.map((item, j) => (
+                    <span key={item}>
+                      <span className="transition-colors hover:italic">{item}</span>
+                      {j < s.items.length - 1 && <span className="text-faint">, </span>}
+                    </span>
+                  ))}
+                </dd>
+              </FadeIn>
+            ))}
+          </dl>
+        </div>
       </div>
     </section>
   );

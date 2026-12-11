@@ -1,186 +1,98 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
-import { ArrowLeft, Calendar, Tag } from "lucide-react";
-import Navbar from "../components/Navbar";
-import Background from "../components/Background";
-import { type SanityImageSource } from "@sanity/image-url";
-import { sanityClient, POSTS_QUERY, urlFor } from "../lib/sanity";
-
-type Post = {
-  _id: string;
-  title: string;
-  slug: { current: string };
-  coverImage?: SanityImageSource;
-  publishedAt: string;
-  excerpt: string;
-  tags?: string[];
-};
+import { sanityClient, POSTS_QUERY, type PostSummary } from "../lib/sanity";
+import { TextReveal } from "../components/Reveal";
+import { PostRow } from "../components/PostRow";
+import { TouchHint } from "../components/TapArrow";
+import Footer from "../components/Footer";
+import { cn } from "../lib/utils";
 
 export default function BlogPage() {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [posts, setPosts] = useState<PostSummary[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [tag, setTag] = useState<string | null>(null);
 
   useEffect(() => {
     sanityClient
-      .fetch(POSTS_QUERY)
+      .fetch<PostSummary[]>(POSTS_QUERY)
       .then((data) => {
-        setPosts(data || []);
-        setLoading(false);
+        setPosts(data ?? []);
+        setStatus("ready");
       })
       .catch((err) => {
         console.warn("Failed to fetch posts:", err);
-        setError(true);
-        setLoading(false);
+        setStatus("error");
       });
   }, []);
 
+  // The most used tags become filters.
+  const tags = useMemo(() => {
+    const count = new Map<string, number>();
+    posts.forEach((p) => p.tags?.forEach((t) => count.set(t, (count.get(t) ?? 0) + 1)));
+    return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t]) => t);
+  }, [posts]);
+
+  const visible = tag ? posts.filter((p) => p.tags?.includes(tag)) : posts;
+
   return (
-    <div className="relative min-h-screen text-stone-900 dark:text-stone-100 overflow-x-hidden">
-      <Background />
-      <Navbar />
+    <>
+      <main className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-10 pt-40 md:px-10 md:pt-48">
+        <p className="eyebrow mb-8">Writing</p>
+        <h1 className="font-serif text-[clamp(3.25rem,10vw,8.5rem)] leading-[0.9] tracking-[-0.03em]">
+          <TextReveal text="Notes from" immediate className="block" />
+          <TextReveal text="the *build.*" immediate delay={0.15} className="block" />
+        </h1>
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5, duration: 0.8 }}
+          className="mt-10 max-w-xl text-lg leading-relaxed text-muted"
+        >
+          What I learned building things: architecture, AI systems, and the bugs that taught me the most.
+        </motion.p>
 
-      <main className="relative pt-24 pb-16 px-6 max-w-5xl mx-auto">
-        <div className="bg-stone-50/60 dark:bg-stone-900/40 backdrop-blur-md rounded-3xl p-8 md:p-12 border border-stone-200/50 dark:border-stone-800/50 shadow-sm">
-          {/* Header */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="mb-12"
-          >
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 text-sm text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors mb-8 font-medium"
-          >
-            <ArrowLeft size={16} /> Back to Home
-          </Link>
-          <h1 className="text-4xl md:text-6xl font-black tracking-tighter">
-            Blog
-          </h1>
-          <p className="text-stone-600 dark:text-stone-400 mt-4 text-lg max-w-2xl font-medium">
-            Thoughts on software engineering, frontend architecture, AI integrations, and building things that matter.
-          </p>
-        </motion.div>
-
-        {/* Loading */}
-        {loading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div
-                key={i}
-                className="animate-pulse bg-stone-100 dark:bg-stone-800/50 h-80 rounded-2xl"
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Error */}
-        {error && (
+        {tags.length > 0 && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="text-center py-20"
+            transition={{ delay: 0.7 }}
+            className="mt-16 flex flex-wrap gap-2"
           >
-            <p className="text-stone-500 text-lg mb-2 font-medium">
-              Could not connect to the blog backend.
-            </p>
-            <p className="text-stone-400 text-sm">
-              Make sure CORS is configured for your Sanity project.
-            </p>
-          </motion.div>
-        )}
-
-        {/* Empty state */}
-        {!loading && !error && posts.length === 0 && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-center py-20"
-          >
-            <p className="text-stone-500 text-lg mb-2 font-medium">
-              No posts yet.
-            </p>
-            <p className="text-stone-400 text-sm">
-              Posts published in Sanity Studio will appear here automatically.
-            </p>
-          </motion.div>
-        )}
-
-        {/* Posts grid */}
-        {!loading && !error && posts.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {posts.map((post, i) => (
-              <motion.div
-                key={post._id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.08 }}
+            {[null, ...tags].map((t) => (
+              <button
+                key={t ?? "all"}
+                onClick={() => setTag(t)}
+                className={cn(
+                  "rounded-full border px-3.5 py-1.5 font-mono text-[11px] transition-colors",
+                  tag === t ? "border-ink bg-ink text-paper" : "border-line text-muted hover:border-ink hover:text-ink"
+                )}
               >
-                <Link
-                  to={`/blog/${post.slug.current}`}
-                  className="group block h-full"
-                >
-                  <article className="h-full rounded-2xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 overflow-hidden transition-all hover:border-stone-400 dark:hover:border-stone-500 hover:shadow-lg flex flex-col">
-                    {/* Cover image */}
-                    {post.coverImage && (
-                      <div className="w-full h-48 overflow-hidden bg-stone-200 dark:bg-stone-800">
-                        <img
-                          src={urlFor(post.coverImage).width(600).height(400).url()}
-                          alt={post.title}
-                          className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-500 group-hover:scale-105"
-                        />
-                      </div>
-                    )}
-
-                    <div className="p-6 flex flex-col flex-grow">
-                      {/* Tags */}
-                      {post.tags && post.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mb-3">
-                          {post.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-stone-100 dark:bg-stone-800 rounded text-xs font-bold text-stone-600 dark:text-stone-400"
-                            >
-                              <Tag size={10} />
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <h2 className="text-xl font-bold mb-2 group-hover:text-stone-600 dark:group-hover:text-stone-300 transition-colors leading-tight">
-                        {post.title}
-                      </h2>
-
-                      <p className="text-stone-600 dark:text-stone-400 text-sm flex-grow leading-relaxed line-clamp-3">
-                        {post.excerpt}
-                      </p>
-
-                      <div className="flex items-center gap-2 mt-4 text-xs text-stone-500 font-mono">
-                        <Calendar size={12} />
-                        {new Date(post.publishedAt).toLocaleDateString(
-                          "en-US",
-                          { month: "short", day: "numeric", year: "numeric" }
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                </Link>
-              </motion.div>
+                {t ?? "All"}
+              </button>
             ))}
-          </div>
+          </motion.div>
         )}
-        </div>
-      </main>
 
-      <footer className="py-12 text-center text-stone-500 font-mono text-sm relative">
-        <p>
-          &copy; {new Date().getFullYear()} Smil Raj Thakur. Built with React &
-          Tailwind.
-        </p>
-      </footer>
-    </div>
+        <TouchHint className="mt-10">Tap a post to read it</TouchHint>
+        <ul className="mt-10 border-t border-line touch:mt-0">
+          {status === "loading" &&
+            [0, 1, 2, 3].map((i) => (
+              <li key={i} className="grid gap-4 border-b border-line py-10 md:grid-cols-[10rem_1fr]">
+                <span className="h-3 w-20 animate-pulse rounded bg-line" />
+                <span className="h-8 w-2/3 animate-pulse rounded bg-line" />
+              </li>
+            ))}
+          {status === "ready" && visible.map((post, i) => <PostRow key={post._id} post={post} index={i} />)}
+        </ul>
+
+        {status === "error" && (
+          <p className="py-20 text-center text-muted">Couldn't reach the blog right now. Please try again in a moment.</p>
+        )}
+        {status === "ready" && posts.length === 0 && (
+          <p className="py-20 text-center text-muted">Nothing published yet.</p>
+        )}
+      </main>
+      <Footer big={false} />
+    </>
   );
 }

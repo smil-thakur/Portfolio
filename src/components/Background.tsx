@@ -1,77 +1,158 @@
-import { useEffect } from "react";
-import { motion, useSpring, useMotionValue, useMotionTemplate } from "framer-motion";
+import { useEffect, useRef } from "react";
 
+const SPACING = 22; // px between dots
+const BASE_R = 0.85; // resting dot radius
+const REACH = 150; // px around the pointer that dots respond to
+const PUSH = 5; // px a dot moves away from the pointer at most
+
+/**
+ * A dotted-paper canvas. The grid scrolls with the page like a real sheet,
+ * and dots near the pointer swell and part slightly, as if pressed.
+ */
 export default function Background() {
-  const mouseX = useMotionValue(-1000);
-  const mouseY = useMotionValue(-1000);
-
-  // Dual-spring system for interactive organic fluidity.
-  // The lead spring tracks the cursor closely.
-  const springX1 = useSpring(mouseX, { stiffness: 60, damping: 20 });
-  const springY1 = useSpring(mouseY, { stiffness: 60, damping: 20 });
-
-  // The trail spring lags behind gracefully.
-  // Moving the mouse fast separates the two orbs, creating a dynamic stretching color trail.
-  const springX2 = useSpring(mouseX, { stiffness: 25, damping: 30 });
-  const springY2 = useSpring(mouseY, { stiffness: 25, damping: 30 });
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      mouseX.set(e.clientX);
-      mouseY.set(e.clientY);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const finePointer = window.matchMedia("(pointer: fine)").matches;
+
+    let width = 0;
+    let height = 0;
+    let dotRGB = "22 22 21";
+    // Pointer target and eased position.
+    const target = { x: -9999, y: -9999, active: 0 };
+    const eased = { x: -9999, y: -9999, active: 0 };
+    let frame = 0;
+
+    const readColour = () => {
+      dotRGB = getComputedStyle(document.documentElement).getPropertyValue("--dot").trim() || dotRGB;
     };
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, [mouseX, mouseY]);
 
-  // =========================
-  // LIGHT MODE
-  // =========================
-  // Lead: Deep Slate/Blue shadow (Much darker for high visibility)
-  const lightOrb1 = useMotionTemplate`radial-gradient(500px circle at ${springX1}px ${springY1}px, rgba(71, 85, 105, 0.5), transparent 60%)`;
-  // Trail: Deep Sand/Stone shadow
-  const lightOrb2 = useMotionTemplate`radial-gradient(800px circle at ${springX2}px ${springY2}px, rgba(120, 113, 108, 0.5), transparent 50%)`;
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
 
-  // =========================
-  // DARK MODE
-  // =========================
-  // Lead: Electric Blue glow
-  const darkOrb1 = useMotionTemplate`radial-gradient(500px circle at ${springX1}px ${springY1}px, rgba(59, 130, 246, 0.15), transparent 60%)`;
-  // Trail: Deep Violet/Purple glow
-  const darkOrb2 = useMotionTemplate`radial-gradient(800px circle at ${springX2}px ${springY2}px, rgba(124, 58, 237, 0.15), transparent 50%)`;
+    const draw = () => {
+      ctx.clearRect(0, 0, width, height);
+      const offsetY = -(window.scrollY % SPACING);
+      const [r, g, b] = dotRGB.split(/\s+/);
+      const reach2 = REACH * REACH;
+
+      for (let y = offsetY; y < height + SPACING; y += SPACING) {
+        for (let x = SPACING / 2; x < width; x += SPACING) {
+          const dx = x - eased.x;
+          const dy = y - eased.y;
+          const d2 = dx * dx + dy * dy;
+          let px = x;
+          let py = y;
+          let radius = BASE_R;
+          let alpha = 0.2;
+
+          if (eased.active > 0.01 && d2 < reach2) {
+            const d = Math.sqrt(d2);
+            const t = (1 - d / REACH) * eased.active;
+            const ease = t * t * (3 - 2 * t); // smoothstep
+            radius = BASE_R + ease * 1.25;
+            alpha = 0.2 + ease * 0.5;
+            if (d > 0.001) {
+              px += (dx / d) * ease * PUSH;
+              py += (dy / d) * ease * PUSH;
+            }
+          }
+
+          ctx.fillStyle = `rgb(${r} ${g} ${b} / ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    // Ease towards the pointer, and stop the loop once everything has settled.
+    const tick = () => {
+      const k = 0.14;
+      eased.x += (target.x - eased.x) * k;
+      eased.y += (target.y - eased.y) * k;
+      eased.active += (target.active - eased.active) * 0.08;
+      draw();
+      const settled =
+        Math.abs(target.x - eased.x) < 0.3 &&
+        Math.abs(target.y - eased.y) < 0.3 &&
+        Math.abs(target.active - eased.active) < 0.005;
+      frame = settled ? 0 : requestAnimationFrame(tick);
+    };
+
+    const wake = () => {
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (eased.active < 0.01) {
+        // Jump to the pointer when it first arrives, so dots don't sweep in from a corner.
+        eased.x = e.clientX;
+        eased.y = e.clientY;
+      }
+      target.x = e.clientX;
+      target.y = e.clientY;
+      target.active = 1;
+      wake();
+    };
+    const onLeave = () => {
+      target.active = 0;
+      wake();
+    };
+    const onScroll = () => {
+      if (!frame) requestAnimationFrame(draw);
+    };
+    const onResize = () => {
+      resize();
+      draw();
+    };
+
+    readColour();
+    resize();
+    draw();
+
+    const themeObserver = new MutationObserver(() => {
+      readColour();
+      draw();
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    if (finePointer && !reduceMotion) {
+      window.addEventListener("pointermove", onMove, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onLeave);
+    }
+
+    return () => {
+      cancelAnimationFrame(frame);
+      themeObserver.disconnect();
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointermove", onMove);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
+    };
+  }, []);
 
   return (
-    <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-stone-50 dark:bg-[#0a0a0a] transition-colors duration-1000">
-
-      {/* 
-        LIGHT MODE LAYER
-        Uses mix-blend-multiply to gently DARKEN the bright background.
-        This guarantees the effect is fully visible in light mode without muddying the text.
-      */}
-      <motion.div
-        className="absolute inset-0 dark:opacity-0 transition-opacity duration-1000 mix-blend-multiply"
-        style={{ background: lightOrb2 }}
-      />
-      <motion.div
-        className="absolute inset-0 dark:opacity-0 transition-opacity duration-1000 mix-blend-multiply"
-        style={{ background: lightOrb1 }}
-      />
-
-      {/* 
-        DARK MODE LAYER
-        Uses mix-blend-screen to beautifully ILLUMINATE the dark background.
-      */}
-      <motion.div
-        className="absolute inset-0 opacity-0 dark:opacity-100 transition-opacity duration-1000 mix-blend-screen"
-        style={{ background: darkOrb2 }}
-      />
-      <motion.div
-        className="absolute inset-0 opacity-0 dark:opacity-100 transition-opacity duration-1000 mix-blend-screen"
-        style={{ background: darkOrb1 }}
-      />
-
-      {/* NOISE OVERLAY - crucial for maintaining the matte texture */}
-      <div className="noise-bg opacity-[0.06] dark:opacity-[0.04]" />
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-0">
+      <canvas ref={canvasRef} className="absolute inset-0" />
+      {/* A soft vignette keeps the grid from competing with the text at the edges. */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,var(--paper)_100%)] opacity-70" />
     </div>
   );
 }

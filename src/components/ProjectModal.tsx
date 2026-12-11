@@ -1,10 +1,8 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import { createPortal } from "react-dom";
-import { useState, useEffect, useCallback } from "react";
-import { cn } from "../lib/utils";
+import { useState, useEffect } from "react";
 import type { ProjectData } from "../data/portfolio";
 
 interface ProjectModalProps {
@@ -13,232 +11,163 @@ interface ProjectModalProps {
   project: ProjectData | null;
 }
 
-/**
- * Resolves relative image paths in markdown to absolute GitHub raw URLs.
- * Handles both `./path` and `path` relative references.
- */
+/** Resolves relative image and link paths in a README to absolute GitHub raw URLs. */
 function resolveRelativeUrls(markdown: string, readmeUrl: string): string {
-  // Derive the base directory from the raw readme URL
-  // e.g. https://raw.githubusercontent.com/user/repo/main/README.md → https://raw.githubusercontent.com/user/repo/main/
   const baseUrl = readmeUrl.substring(0, readmeUrl.lastIndexOf("/") + 1);
-
-  // Replace markdown image syntax: ![alt](./relative/path) or ![alt](relative/path)
-  let resolved = markdown.replace(
-    /!\[([^\]]*)\]\((?!https?:\/\/|data:)\.?\/?([^)]+)\)/g,
-    (_, alt, path) => `![${alt}](${baseUrl}${path})`
-  );
-
-  // Replace HTML img src attributes: src="./relative/path" or src="relative/path"
-  resolved = resolved.replace(
-    /src="(?!https?:\/\/|data:)\.?\/?([^"]+)"/g,
-    (_, path) => `src="${baseUrl}${path}"`
-  );
-
-  // Replace HTML anchor href for relative links (but not anchors starting with #)
-  resolved = resolved.replace(
-    /href="(?!https?:\/\/|mailto:|#|data:)\.?\/?([^"]+)"/g,
-    (_, path) => `href="${baseUrl}${path}"`
-  );
-
-  return resolved;
+  return markdown
+    .replace(/!\[([^\]]*)\]\((?!https?:\/\/|data:)\.?\/?([^)]+)\)/g, (_, alt, path) => `![${alt}](${baseUrl}${path})`)
+    .replace(/src="(?!https?:\/\/|data:)\.?\/?([^"]+)"/g, (_, path) => `src="${baseUrl}${path}"`)
+    .replace(/href="(?!https?:\/\/|mailto:|#|data:)\.?\/?([^"]+)"/g, (_, path) => `href="${baseUrl}${path}"`);
 }
 
-function SkeletonImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
+function MarkdownImage(props: React.ImgHTMLAttributes<HTMLImageElement> & { node?: unknown }) {
+  const { node: _node, ...rest } = props;
+  void _node;
   const [loaded, setLoaded] = useState(false);
-
   return (
-    <div className={cn("relative overflow-hidden bg-stone-200 dark:bg-stone-800", className)}>
-      {!loaded && (
-        <div className="absolute inset-0 animate-pulse bg-stone-300/50 dark:bg-stone-700/50" />
-      )}
-      <motion.img
-        src={src}
-        alt={alt}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: loaded ? 1 : 0 }}
-        transition={{ duration: 0.5 }}
+    <span className="relative my-8 block w-full overflow-hidden rounded-xl border border-line bg-line/40">
+      {!loaded && <span className="block aspect-video w-full animate-pulse" />}
+      <img
+        {...rest}
         onLoad={() => setLoaded(true)}
-        className={cn("w-full h-full object-cover", className)}
+        className="m-0! block h-auto w-full transition-opacity duration-500"
+        style={{ opacity: loaded ? 1 : 0 }}
       />
-    </div>
+    </span>
   );
 }
-
-interface MarkdownImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
-  node?: unknown;
-}
-
-const MarkdownImage = ({...props }: MarkdownImageProps) => {
-  const [loaded, setLoaded] = useState(false);
-
-  return (
-    <div className="relative w-full rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-900 my-8">
-      {!loaded && (
-        <div className="aspect-video w-full animate-pulse bg-stone-200 dark:bg-stone-800" />
-      )}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: loaded ? 1 : 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        <img
-          {...props}
-          onLoad={(e) => {
-            setLoaded(true);
-            props.onLoad?.(e);
-          }}
-          className="w-full h-auto block"
-        />
-      </motion.div>
-    </div>
-  );
-};
 
 export function ProjectModal({ isOpen, onClose, project }: ProjectModalProps) {
-  const [readme, setReadme] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  // The fetched README, keyed by its URL so a stale result is never shown.
+  const [result, setResult] = useState<{ url: string; text?: string; error?: boolean } | null>(null);
+  const url = isOpen ? project?.readmeUrl : undefined;
+  const current = url && result?.url === url ? result : null;
+  const status: "idle" | "loading" | "error" = !url ? "idle" : !current ? "loading" : current.error ? "error" : "idle";
+  const readme = current?.text ?? null;
 
-  // Lock body scroll when modal is open
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
+    if (!isOpen) return;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKey);
     };
-  }, [isOpen]);
-
-  const fetchReadme = useCallback(async (url: string) => {
-    setLoading(true);
-    setError(false);
-    setReadme(null);
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      setReadme(resolveRelativeUrls(text, url));
-    } catch (err) {
-      console.warn("Failed to fetch README:", err);
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
-    if (isOpen && project?.readmeUrl) {
-      fetchReadme(project.readmeUrl);
-    }
-    if (!isOpen) {
-      // Reset state when modal closes
-      setReadme(null);
-      setError(false);
-    }
-  }, [isOpen, project?.readmeUrl, fetchReadme]);
+    if (!url) return;
+    let cancelled = false;
+    fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      })
+      .then((text) => !cancelled && setResult({ url, text: resolveRelativeUrls(text, url) }))
+      .catch((err) => {
+        console.warn("Failed to fetch README:", err);
+        if (!cancelled) setResult({ url, error: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  const links = project
+    ? [
+        project.link && { label: "Live", href: project.link },
+        project.github && { label: "Source", href: project.github },
+        project.youtube && { label: "Video", href: project.youtube },
+      ].filter(Boolean) as { label: string; href: string }[]
+    : [];
 
   return createPortal(
     <AnimatePresence>
       {isOpen && project && (
         <motion.div
-          key="modal-backdrop"
+          key="backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 md:p-8"
+          transition={{ duration: 0.3 }}
+          className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/30 backdrop-blur-sm md:items-center md:p-8"
           onClick={onClose}
+          data-cursor="Close"
         >
           <motion.div
-            key="modal-content"
-            initial={{ opacity: 0, y: 50, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            transition={{ type: "spring", damping: 25, stiffness: 300 }}
-            className="w-full max-w-4xl h-[85vh] md:h-[80vh] bg-white dark:bg-stone-900 rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-stone-200 dark:border-stone-800"
+            role="dialog"
+            aria-modal="true"
+            aria-label={project.title}
+            initial={{ y: 60, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 40, opacity: 0 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="flex h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border border-line bg-paper text-ink shadow-2xl md:h-[86vh] md:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
+            data-cursor-reset
           >
             {/* Header */}
-            <div className="flex items-center justify-between py-3 px-5 border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/80 shrink-0">
-              <div>
-                <h2 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">
-                  {project.title}
-                </h2>
-                <p className="text-xs text-stone-500 font-mono">{project.duration}</p>
-              </div>
-              <button
-                onClick={onClose}
-                className="p-1.5 rounded-full hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 transition shrink-0"
-              >
-                <X size={20} />
+            <div className="flex shrink-0 items-center justify-between border-b border-line px-6 py-4 md:px-10">
+              <span className="eyebrow">{project.duration}</span>
+              <button onClick={onClose} className="eyebrow ink-link !text-ink" autoFocus>
+                Close ✕
               </button>
             </div>
 
-            {/* Scrollable content */}
-            <div className="overflow-y-auto flex-grow custom-scrollbar">
-              {/* Thumbnail */}
-              {project.image && (
-                <div className="shrink-0 border-b border-stone-200 dark:border-stone-800">
-                  <SkeletonImage 
-                    src={project.image} 
-                    alt={project.title} 
-                    className="w-full h-48 md:h-72" 
-                  />
-                </div>
-              )}
+            <div className="custom-scrollbar grow overflow-y-auto">
+              <div className="px-6 pb-16 pt-10 md:px-10">
+                <h2 className="font-serif text-5xl leading-none tracking-[-0.02em] md:text-7xl">{project.title}</h2>
+                <p className="mt-4 font-serif text-2xl italic text-muted">{project.tagline}</p>
 
-              {/* Body */}
-              <div className="p-8 md:p-10">
-                {/* Tech stack pills */}
-                <div className="flex flex-wrap gap-2 mb-8">
-                  {project.tech.map((t) => (
-                    <span
-                      key={t}
-                      className="px-3 py-1 bg-stone-100 dark:bg-stone-800 rounded-full text-xs font-bold text-stone-700 dark:text-stone-300"
-                    >
-                      {t}
-                    </span>
-                  ))}
+                <div className="mt-8 flex flex-wrap items-center justify-between gap-6 border-y border-line py-5">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted">
+                    {project.tech.map((t) => (
+                      <span key={t}>{t}</span>
+                    ))}
+                  </div>
+                  {links.length > 0 && (
+                    <div className="flex gap-6 text-sm font-medium">
+                      {links.map((l) => (
+                        <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="ink-link">
+                          {l.label} ↗
+                        </a>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {/* Loading state */}
-                {loading && (
-                  <div className="flex items-center gap-3 text-stone-500 py-12 justify-center">
-                    <div className="w-5 h-5 border-2 border-stone-300 border-t-stone-700 rounded-full animate-spin" />
-                    <span className="font-medium">Loading README...</span>
+                {project.image && (
+                  <img src={project.image} alt={project.title} className="mt-10 w-full rounded-xl border border-line" />
+                )}
+
+                {/* Without a README (or if it fails), show the description. */}
+                {(!project.readmeUrl || status === "error") && (
+                  <div className="mt-10 max-w-2xl space-y-4 text-lg leading-relaxed">
+                    <p>{project.description}</p>
+                    {project.note && <p className="text-sm text-muted">{project.note}</p>}
+                    {status === "error" && project.github && (
+                      <p className="text-sm text-muted">
+                        Couldn't load the README.{" "}
+                        <a href={project.github} target="_blank" rel="noopener noreferrer" className="ink-link text-ink">
+                          Read it on GitHub ↗
+                        </a>
+                      </p>
+                    )}
                   </div>
                 )}
 
-                {/* Error state: fallback to description */}
-                {error && (
-                  <div className="prose prose-stone dark:prose-invert max-w-none">
-                    <p className="text-stone-700 dark:text-stone-300 leading-relaxed">
-                      {project.description}
-                    </p>
-                    <p className="text-sm text-stone-500 mt-4">
-                      Could not load the full README.{" "}
-                      <a
-                        href={project.github}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline hover:text-stone-900 dark:hover:text-stone-100 transition"
-                      >
-                        View on GitHub →
-                      </a>
-                    </p>
+                {status === "loading" && (
+                  <div className="mt-10 space-y-3">
+                    {[90, 75, 82, 60].map((w, i) => (
+                      <div key={i} className="h-4 animate-pulse rounded bg-line" style={{ width: `${w}%` }} />
+                    ))}
                   </div>
                 )}
 
-                {/* Readme content */}
                 {readme && (
-                  <div className="prose prose-stone dark:prose-invert prose-headings:font-bold prose-a:text-stone-600 dark:prose-a:text-stone-300 hover:prose-a:text-stone-900 dark:hover:prose-a:text-stone-100 prose-a:transition max-w-none">
-                    <ReactMarkdown 
-                      rehypePlugins={[rehypeRaw]}
-                      components={{
-                        img: MarkdownImage
-                      }}
-                    >
+                  <div className="prose prose-neutral mt-10 max-w-none dark:prose-invert prose-headings:font-serif prose-headings:font-normal prose-headings:tracking-[-0.01em] prose-h1:text-4xl prose-h2:text-3xl prose-a:text-ink prose-a:underline-offset-4 prose-code:font-mono prose-code:before:content-none prose-code:after:content-none prose-pre:rounded-xl prose-pre:border prose-pre:border-line prose-img:rounded-xl">
+                    <ReactMarkdown rehypePlugins={[rehypeRaw]} components={{ img: MarkdownImage }}>
                       {readme}
                     </ReactMarkdown>
                   </div>

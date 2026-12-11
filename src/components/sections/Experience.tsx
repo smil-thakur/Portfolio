@@ -1,50 +1,61 @@
-import { motion } from "framer-motion";
 import { experienceData } from "../../data/portfolio";
+import { FadeIn, SectionHeading } from "../Reveal";
+import { TapArrow } from "../TapArrow";
 
 export default function Experience() {
   return (
-    <section id="experience" className="py-24 px-6 relative z-10 w-full max-w-5xl mx-auto">
-      <motion.div
-        initial={{ opacity: 0, y: 40 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-100px" }}
-        transition={{ duration: 0.6 }}
-        className="bg-stone-50/60 dark:bg-stone-900/40 backdrop-blur-md rounded-3xl p-8 md:p-12 border border-stone-200/50 dark:border-stone-800/50 shadow-sm"
-      >
-        <h2 className="text-3xl md:text-5xl font-bold tracking-tight mb-12">Experience</h2>
+    <section id="experience" className="mx-auto w-full max-w-6xl scroll-mt-24 px-6 py-28 md:px-10 md:py-40">
+      <SectionHeading index="02" title="Where I've *worked.*" kicker="Experience" />
 
-        <div className="space-y-12">
-          {experienceData.map((exp, i) => (
-            <motion.div 
-              key={i}
-              className="relative pl-8 md:pl-0"
-              initial={{ opacity: 0, x: -20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.2 }}
-            >
-              <div className="hidden md:block absolute left-0 top-2 w-3 h-3 bg-stone-900 dark:bg-stone-100 rounded-full" />
-              <div className="md:pl-12">
-                <div className="flex flex-col md:flex-row md:items-center justify-between mb-2">
-                  <h3 className="text-2xl font-bold">{exp.company}</h3>
-                  <span className="text-stone-700 dark:text-stone-300 font-mono text-sm font-medium">{exp.duration}</span>
-                </div>
-                <h4 className="text-lg font-bold text-stone-800 dark:text-stone-200 mb-4">
-                  {exp.role} &bull; {exp.location}
-                </h4>
-                <ul className="space-y-3">
-                  {exp.details.map((detail, j) => (
-                    <li key={j} className="text-stone-800 dark:text-stone-200 relative pl-5 font-medium leading-relaxed">
-                      <span className="absolute left-0 top-2 w-1.5 h-1.5 bg-stone-500 dark:bg-stone-500 rounded-full" />
-                      {detail}
+      <ol className="border-t border-line">
+        {experienceData.map((job, i) => (
+          <FadeIn as="li" key={job.company} delay={i * 0.08} className="grid gap-x-4 gap-y-6 border-b border-line py-12 md:grid-cols-[10rem_1fr] md:py-16">
+            <div className="font-mono text-xs leading-relaxed text-muted">
+              {job.duration}
+              {job.location && <span className="block text-faint">{job.location}</span>}
+            </div>
+
+            <div>
+              <div className="flex flex-wrap items-center gap-5">
+                <a
+                  href={job.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-cursor="Visit"
+                  className="group flex items-center gap-5"
+                >
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_0_rgba(0,0,0,0.04)] transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-105">
+                    <img src={job.logo} alt={`${job.company} logo`} className="h-full w-full object-contain" />
+                  </span>
+                  <span>
+                    <span className="block font-serif text-4xl leading-none tracking-[-0.01em] md:text-5xl">
+                      {job.company}
+                    </span>
+                    <span className="mt-2 block text-sm text-muted">{job.role}</span>
+                  </span>
+                  <TapArrow external />
+                </a>
+                {job.current && (
+                  <span className="eyebrow rounded-full border border-line px-3 py-1 !text-[10px]">Current</span>
+                )}
+              </div>
+
+              {job.summary && <p className="mt-8 max-w-2xl text-lg leading-relaxed">{job.summary}</p>}
+
+              {job.details.length > 0 && (
+                <ul className="mt-8 grid max-w-3xl gap-4">
+                  {job.details.map((d, j) => (
+                    <li key={j} className="grid grid-cols-[1.75rem_1fr] text-[15px] leading-relaxed text-muted">
+                      <span className="font-mono text-xs leading-[1.7rem] text-faint">{String(j + 1).padStart(2, "0")}</span>
+                      <span>{d}</span>
                     </li>
                   ))}
                 </ul>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </motion.div>
+              )}
+            </div>
+          </FadeIn>
+        ))}
+      </ol>
     </section>
   );
 }

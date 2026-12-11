@@ -1,18 +1,24 @@
-import { Moon, Sun } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 
+/** One outlined circle; its filled half slides across in dark mode, like a moon phase. */
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { setTheme } = useTheme();
+
+  const toggle = () => {
+    const dark = document.documentElement.classList.contains("dark");
+    setTheme(dark ? "light" : "dark");
+  };
 
   return (
     <button
-      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-      className="relative flex items-center justify-center w-10 h-10 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 transition"
-      title="Toggle Theme"
+      onClick={toggle}
+      className="group relative flex h-8 w-8 items-center justify-center rounded-full text-ink"
+      title="Toggle theme"
+      aria-label="Toggle theme"
     >
-      <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-      <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-      <span className="sr-only">Toggle theme</span>
+      <span className="relative block h-3.5 w-3.5 overflow-hidden rounded-full border border-ink transition-transform duration-500 group-hover:rotate-180">
+        <span className="absolute inset-0 translate-x-[55%] rounded-full bg-ink transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] dark:translate-x-0" />
+      </span>
     </button>
   );
 }

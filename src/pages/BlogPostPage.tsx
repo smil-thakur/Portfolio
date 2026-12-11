@@ -1,227 +1,172 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { ArrowLeft, Calendar, Tag } from "lucide-react";
+import { motion, useScroll, useSpring } from "framer-motion";
+import { PortableText, type PortableTextComponents } from "@portabletext/react";
 import { type SanityImageSource } from "@sanity/image-url";
-import { 
-  PortableText, 
-  type PortableTextComponents, 
-  type PortableTextBlock,
-  type PortableTextComponentProps,
-  type PortableTextMarkComponentProps 
-} from "@portabletext/react";
-import Navbar from "../components/Navbar";
-import Background from "../components/Background";
-import { sanityClient, POST_BY_SLUG_QUERY, urlFor } from "../lib/sanity";
+import { sanityClient, POST_BY_SLUG_QUERY, urlFor, formatDate, type Post } from "../lib/sanity";
+import { TextReveal } from "../components/Reveal";
+import Footer from "../components/Footer";
 
-interface Post {
-  _id: string;
-  title: string;
-  slug: { current: string };
-  coverImage?: SanityImageSource;
-  publishedAt: string;
-  excerpt: string;
-  body: PortableTextBlock[];
-  tags?: string[];
-}
-
-type ImageValue = SanityImageSource & {
-  asset?: { _ref: string };
-  alt?: string;
-};
-
-const portableTextComponents: PortableTextComponents = {
+const components: PortableTextComponents = {
   types: {
-    image: ({ value }: { value: ImageValue }) => {
+    image: ({ value }: { value: SanityImageSource & { asset?: { _ref: string }; alt?: string; caption?: string } }) => {
       if (!value?.asset?._ref) return null;
       return (
-        <img
-          src={urlFor(value).width(900).url()}
-          alt={value.alt || ""}
-          className="rounded-xl shadow-lg my-8 w-full"
-        />
+        <figure className="my-12 -mx-2 md:-mx-16">
+          <img
+            src={urlFor(value).width(1400).fit("max").auto("format").url()}
+            alt={value.alt || ""}
+            loading="lazy"
+            className="w-full rounded-xl border border-line"
+          />
+          {(value.caption || value.alt) && (
+            <figcaption className="mt-3 text-center font-mono text-xs text-muted">{value.caption || value.alt}</figcaption>
+          )}
+        </figure>
       );
     },
   },
   marks: {
-    link: ({ children, value }: PortableTextMarkComponentProps<{ _type: string; href: string }>) => (
-      <a
-        href={value?.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="underline text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-      >
+    link: ({ children, value }) => (
+      <a href={value?.href} target="_blank" rel="noopener noreferrer" className="underline decoration-faint underline-offset-4 transition-colors hover:decoration-ink">
         {children}
       </a>
     ),
-    code: ({ children }: { children: React.ReactNode }) => (
-      <code className="bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded text-sm font-mono">
-        {children}
-      </code>
+    code: ({ children }) => (
+      <code className="rounded-md border border-line bg-card px-1.5 py-px font-mono text-[0.85em] [box-decoration-break:clone]">{children}</code>
     ),
+    em: ({ children }) => <em className="font-serif text-[1.12em] italic">{children}</em>,
   },
   block: {
-    h1: ({ children }: PortableTextComponentProps<PortableTextBlock>) => (
-      <h1 className="text-3xl font-black tracking-tight mt-10 mb-4">{children}</h1>
-    ),
-    h2: ({ children }: PortableTextComponentProps<PortableTextBlock>) => (
-      <h2 className="text-2xl font-bold tracking-tight mt-8 mb-3">{children}</h2>
-    ),
-    h3: ({ children }: PortableTextComponentProps<PortableTextBlock>) => (
-      <h3 className="text-xl font-bold mt-6 mb-2">{children}</h3>
-    ),
-    normal: ({ children }: PortableTextComponentProps<PortableTextBlock>) => (
-      <p className="text-stone-700 dark:text-stone-300 leading-relaxed mb-4">{children}</p>
-    ),
-    blockquote: ({ children }: PortableTextComponentProps<PortableTextBlock>) => (
-      <blockquote className="border-l-4 border-stone-300 dark:border-stone-700 pl-4 italic text-stone-600 dark:text-stone-400 my-6">
-        {children}
-      </blockquote>
+    h1: ({ children }) => <h2 className="mb-5 mt-16 font-serif text-4xl leading-tight tracking-[-0.01em]">{children}</h2>,
+    h2: ({ children }) => <h2 className="mb-5 mt-16 font-serif text-4xl leading-tight tracking-[-0.01em]">{children}</h2>,
+    h3: ({ children }) => <h3 className="mb-3 mt-10 text-xl font-semibold tracking-[-0.01em]">{children}</h3>,
+    h4: ({ children }) => <h4 className="mb-2 mt-8 text-lg font-semibold">{children}</h4>,
+    normal: ({ children }) => <p className="mb-6 text-[1.075rem] leading-[1.8] text-ink/85">{children}</p>,
+    blockquote: ({ children }) => (
+      <blockquote className="my-10 border-l border-ink pl-6 font-serif text-2xl italic leading-snug md:text-3xl">{children}</blockquote>
     ),
   },
   list: {
-    bullet: ({ children }: { children?: React.ReactNode }) => (
-      <ul className="list-disc pl-6 space-y-2 text-stone-700 dark:text-stone-300 mb-4">{children}</ul>
-    ),
-    number: ({ children }: { children?: React.ReactNode }) => (
-      <ol className="list-decimal pl-6 space-y-2 text-stone-700 dark:text-stone-300 mb-4">{children}</ol>
-    ),
+    bullet: ({ children }) => <ul className="mb-6 ml-5 list-disc space-y-2 text-[1.075rem] leading-[1.75] text-ink/85 marker:text-faint">{children}</ul>,
+    number: ({ children }) => <ol className="mb-6 ml-5 list-decimal space-y-2 text-[1.075rem] leading-[1.75] text-ink/85 marker:font-mono marker:text-sm marker:text-faint">{children}</ol>,
   },
 };
 
 export default function BlogPostPage() {
   const { slug } = useParams<{ slug: string }>();
-  const [post, setPost] = useState<Post | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  // The fetched post, keyed by slug so moving between posts never shows the old one.
+  const [result, setResult] = useState<{ slug: string; post: Post | null; error?: boolean } | null>(null);
+  const current = result?.slug === slug ? result : null;
+  const status: "loading" | "ready" | "error" = !current ? "loading" : current.error ? "error" : "ready";
+  const post = current?.post ?? null;
+
+  const { scrollYProgress } = useScroll();
+  const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 30 });
 
   useEffect(() => {
     if (!slug) return;
     sanityClient
-      .fetch(POST_BY_SLUG_QUERY, { slug })
+      .fetch<Post | null>(POST_BY_SLUG_QUERY, { slug })
       .then((data) => {
-        setPost(data);
-        setLoading(false);
+        setResult({ slug, post: data });
+        if (data) document.title = `${data.title} · Smil Raj Thakur`;
       })
       .catch((err) => {
         console.warn("Failed to fetch post:", err);
-        setError(true);
-        setLoading(false);
+        setResult({ slug, post: null, error: true });
       });
+    return () => {
+      document.title = "Smil Raj Thakur, Fullstack Engineer";
+    };
   }, [slug]);
 
   return (
-    <div className="relative min-h-screen text-stone-900 dark:text-stone-100 overflow-x-hidden">
-      <Background />
-      <Navbar />
+    <>
+      {/* Reading progress */}
+      <motion.div className="fixed inset-x-0 top-0 z-[60] h-px origin-left bg-ink" style={{ scaleX: progress }} />
 
-      <main className="relative pt-24 pb-16 px-6 max-w-4xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="bg-stone-50/60 dark:bg-stone-900/40 backdrop-blur-md rounded-3xl p-8 md:p-12 border border-stone-200/50 dark:border-stone-800/50 shadow-sm"
-        >
-          <Link
-            to="/blog"
-            className="inline-flex items-center gap-2 text-sm text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors mb-8 font-medium"
-          >
-            <ArrowLeft size={16} /> All Posts
-          </Link>
+      <main className="relative z-10 mx-auto w-full max-w-[44rem] px-6 pb-10 pt-36 md:pt-44">
+        <Link to="/blog" className="eyebrow ink-link hover:!text-ink">
+          ← All writing
+        </Link>
 
-          {/* Loading */}
-          {loading && (
-            <div className="space-y-4 mt-8">
-              <div className="animate-pulse bg-stone-100 dark:bg-stone-800/50 h-10 w-3/4 rounded-lg" />
-              <div className="animate-pulse bg-stone-100 dark:bg-stone-800/50 h-6 w-1/3 rounded-lg" />
-              <div className="animate-pulse bg-stone-100 dark:bg-stone-800/50 h-64 rounded-2xl mt-8" />
+        {status === "loading" && (
+          <div className="mt-12 space-y-4">
+            <div className="h-14 w-4/5 animate-pulse rounded bg-line" />
+            <div className="h-14 w-3/5 animate-pulse rounded bg-line" />
+            <div className="mt-10 h-4 w-1/3 animate-pulse rounded bg-line" />
+          </div>
+        )}
+        {status === "error" && <p className="py-24 text-muted">Couldn't load this post. Please try again in a moment.</p>}
+        {status === "ready" && !post && <p className="py-24 text-muted">This post doesn't exist, or it has moved.</p>}
+
+        {post && (
+          <article>
+            <header className="mt-12">
+              <TextReveal
+                as="h1"
+                text={post.title}
+                immediate
+                stagger={0.03}
+                className="font-serif text-[clamp(2.5rem,6.5vw,4.5rem)] leading-[1] tracking-[-0.025em]"
+              />
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.5 }}
+                className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line pb-8 font-mono text-xs text-muted"
+              >
+                <span>{formatDate(post.publishedAt)}</span>
+                {post.minutes ? <span>{post.minutes} min read</span> : null}
+                {post.tags?.map((t) => (
+                  <span key={t} className="text-faint">
+                    #{t.toLowerCase().replace(/\s+/g, "-")}
+                  </span>
+                ))}
+              </motion.div>
+            </header>
+
+            {post.excerpt && (
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.6, duration: 0.8 }}
+                className="mt-10 font-serif text-2xl italic leading-snug text-muted md:text-[1.75rem]"
+              >
+                {post.excerpt}
+              </motion.p>
+            )}
+
+            {post.coverImage && (
+              <motion.img
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.7, duration: 0.9 }}
+                src={urlFor(post.coverImage).width(1600).auto("format").url()}
+                alt=""
+                className="mt-12 w-full rounded-xl border border-line md:-mx-16 md:w-[calc(100%+8rem)] md:max-w-none"
+              />
+            )}
+
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.8, duration: 0.8 }}
+              className="mt-12"
+            >
+              {post.body && <PortableText value={post.body} components={components} />}
+            </motion.div>
+
+            <div className="mt-20 border-t border-line pt-8">
+              <Link to="/blog" data-cursor="Back" className="ink-link text-sm font-medium">
+                ← More writing
+              </Link>
             </div>
-          )}
-
-          {/* Error */}
-          {error && (
-            <div className="text-center py-20">
-              <p className="text-stone-500 text-lg font-medium">
-                Could not load this post.
-              </p>
-            </div>
-          )}
-
-          {/* Not found */}
-          {!loading && !error && !post && (
-            <div className="text-center py-20">
-              <p className="text-stone-500 text-lg font-medium">Post not found.</p>
-            </div>
-          )}
-
-          {/* Post */}
-          {post && (
-            <article>
-              {/* Title */}
-              <h1 className="text-3xl md:text-5xl font-black tracking-tighter leading-tight mb-4">
-                {post.title}
-              </h1>
-
-              {/* Meta */}
-              <div className="flex flex-wrap items-center gap-4 mb-8 text-sm text-stone-500">
-                <span className="inline-flex items-center gap-1.5 font-mono">
-                  <Calendar size={14} />
-                  {new Date(post.publishedAt).toLocaleDateString("en-US", {
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </span>
-                {post.tags &&
-                  post.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-stone-100 dark:bg-stone-800 rounded text-xs font-bold"
-                    >
-                      <Tag size={10} />
-                      {tag}
-                    </span>
-                  ))}
-              </div>
-
-              {/* Cover */}
-              {post.coverImage && (
-                <div className="w-full rounded-2xl overflow-hidden mb-10 bg-stone-100 dark:bg-stone-800">
-                  <img
-                    src={urlFor(post.coverImage).width(1200).url()}
-                    alt={post.title}
-                    className="w-full object-cover"
-                  />
-                </div>
-              )}
-
-              {/* Excerpt */}
-              {post.excerpt && (
-                <p className="text-lg text-stone-600 dark:text-stone-400 font-medium leading-relaxed mb-10 border-l-4 border-stone-200 dark:border-stone-700 pl-4">
-                  {post.excerpt}
-                </p>
-              )}
-
-              {/* Body */}
-              {post.body && (
-                <div className="prose-equivalent">
-                  <PortableText
-                    value={post.body}
-                    components={portableTextComponents}
-                  />
-                </div>
-              )}
-            </article>
-          )}
-        </motion.div>
+          </article>
+        )}
       </main>
-
-      <footer className="py-12 text-center text-stone-500 font-mono text-sm relative">
-        <p>
-          &copy; {new Date().getFullYear()} Smil Raj Thakur. Built with React &
-          Tailwind.
-        </p>
-      </footer>
-    </div>
+      <Footer big={false} />
+    </>
   );
 }

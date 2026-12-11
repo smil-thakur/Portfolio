@@ -2,84 +2,115 @@
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Devices that can't hover (phones, tablets): they need visible cues instead of hover effects. */
+@custom-variant touch (@media (hover: none));
 
-@theme {
-  --color-stone-900: #1c1917;
-  --color-stone-50: #fafaf9;
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-card: var(--card);
+
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   :root {
-    --background: #ffffff;
-    --foreground: #000000;
+    --paper: #f6f5f1;
+    --ink: #161615;
+    --muted: #6b6a65;
+    --faint: #a3a19b;
+    --line: rgb(22 22 21 / 0.1);
+    --card: rgb(255 255 255 / 0.55);
+    --dot: 22 22 21;
+    color-scheme: light;
   }
-  
+
   .dark {
-    --background: #000000;
-    --foreground: #ffffff;
-  }
-
-  * {
-    border-color: #333;
-    outline-color: #333;
-  }
-
-  body {
-    background-color: var(--background);
-    color: var(--foreground);
-    font-family: "Space Grotesk", "Inter", sans-serif;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    /* Hide scrollbar for cleaner look */
-    -ms-overflow-style: none; /* IE and Edge */
-    scrollbar-width: none; /* Firefox */
-  }
-
-  body::-webkit-scrollbar {
-    display: none; /* Chrome, Safari and Opera */
+    --paper: #0f0f0e;
+    --ink: #ecebe6;
+    --muted: #8e8d87;
+    --faint: #5c5b57;
+    --line: rgb(236 235 230 / 0.1);
+    --card: rgb(24 24 22 / 0.6);
+    --dot: 236 235 230;
+    color-scheme: dark;
   }
 
   html {
     scroll-behavior: smooth;
+    background: var(--paper);
   }
 
-  /* Themed scrollbar for overflow containers */
-  .custom-scrollbar::-webkit-scrollbar {
-    width: 6px;
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    transition: background-color 0.5s ease, color 0.5s ease;
   }
-  .custom-scrollbar::-webkit-scrollbar-track {
-    background: transparent;
+
+  ::selection {
+    background: var(--ink);
+    color: var(--paper);
   }
-  .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #a8a29e;
-    border-radius: 3px;
+
+  :focus-visible {
+    outline: 1.5px solid var(--ink);
+    outline-offset: 4px;
+    border-radius: 4px;
   }
-  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #78716c;
+
+  /* The custom cursor replaces the system one only on precise pointers. */
+  html.custom-cursor,
+  html.custom-cursor * {
+    cursor: none !important;
   }
-  .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #44403c;
+}
+
+@layer components {
+  /* A link whose underline draws in from the left on hover. */
+  .ink-link {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0% 1px;
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    transition: background-size 0.45s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+    padding-bottom: 1px;
   }
-  .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #57534e;
+  .ink-link:hover,
+  .ink-link:focus-visible {
+    background-size: 100% 1px;
   }
+  /* Without hover, links keep a faint underline so they read as links, and darken while pressed. */
+  @media (hover: none) {
+    .ink-link {
+      background-image: linear-gradient(var(--faint), var(--faint));
+      background-size: 100% 1px;
+    }
+    .ink-link:active {
+      background-image: linear-gradient(currentColor, currentColor);
+      color: var(--ink);
+    }
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
   .custom-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: #a8a29e transparent;
-  }
-  .dark .custom-scrollbar {
-    scrollbar-color: #44403c transparent;
-  }
-
-  .noise-bg {
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-    opacity: 0.02;
-    pointer-events: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    z-index: 0;
+    scrollbar-color: var(--faint) transparent;
   }
 }

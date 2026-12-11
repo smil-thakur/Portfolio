@@ -1,175 +1,127 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
 
-interface NavLink {
-  name: string;
-  href: string;
-}
-
-const links: NavLink[] = [
+const links = [
   { name: "About", href: "/#about" },
-  { name: "Experience", href: "/#experience" },
+  { name: "Work", href: "/#experience" },
   { name: "Projects", href: "/#projects" },
-  { name: "Blog", href: "/blog" },
+  { name: "Writing", href: "/blog" },
 ];
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 50);
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
-    if (href.startsWith("/#")) {
-      e.preventDefault();
-      const id = href.replace("/#", "");
-      
-      if (location.pathname !== "/") {
-        navigate("/");
-        // Wait for React to render the homepage before scrolling
-        setTimeout(() => {
-          document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-        }, 100);
-      } else {
-        // We are already on the homepage
-        document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-      }
-      setMobileMenuOpen(false);
-    } else if (!href.startsWith("http")) {
-      setMobileMenuOpen(false);
+  const go = (e: React.MouseEvent, href: string) => {
+    setOpen(false);
+    if (!href.startsWith("/#")) return;
+    e.preventDefault();
+    const id = href.slice(2);
+    const scroll = () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+    if (location.pathname !== "/") {
+      navigate("/");
+      setTimeout(scroll, 120);
+    } else {
+      scroll();
     }
   };
+
+  const isActive = (href: string) => href === "/blog" && location.pathname.startsWith("/blog");
 
   return (
     <header
       className={cn(
-        "fixed top-0 w-full z-50 transition-all duration-300 border-b border-transparent",
-        scrolled
-          ? "bg-stone-50/80 dark:bg-stone-900/80 backdrop-blur-md border-stone-200 dark:border-stone-800"
-          : "bg-transparent"
+        "fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,backdrop-filter] duration-500 border-b",
+        scrolled || open ? "bg-paper/75 backdrop-blur-xl border-line" : "bg-transparent border-transparent"
       )}
     >
-      <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 md:px-10">
+        <Link
+          to="/"
+          onClick={() => {
+            setOpen(false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          className="group flex items-baseline gap-2"
         >
-          <Link
-            to="/"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className="text-xl font-bold tracking-tighter"
-          >
-            SRT
-          </Link>
-        </motion.div>
+          <span className="font-serif text-2xl leading-none tracking-tight">Smil</span>
+          <span className="font-serif text-2xl italic leading-none text-muted transition-colors group-hover:text-ink">
+            Raj Thakur
+          </span>
+        </Link>
 
-        <nav className="hidden md:flex gap-8">
-          {links.map((link, i) => {
-            const isExternal = link.href.startsWith("http");
-
-            if (isExternal) {
-              return (
-                <motion.a
-                  key={link.name}
-                  href={link.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.1 }}
-                  className="text-sm font-medium hover:text-stone-500 transition-colors"
-                >
-                  {link.name}
-                </motion.a>
-              );
-            }
-
-            return (
-              <motion.div
-                key={link.name}
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.1 }}
-              >
-                <Link
-                  to={link.href.startsWith("/#") ? "/" : link.href}
-                  className="text-sm font-medium hover:text-stone-500 transition-colors"
-                  onClick={(e) => handleNavClick(e, link.href)}
-                >
-                  {link.name}
-                </Link>
-              </motion.div>
-            );
-          })}
+        <nav className="hidden items-center gap-8 md:flex">
+          {links.map((l) => (
+            <Link
+              key={l.name}
+              to={l.href.startsWith("/#") ? "/" : l.href}
+              onClick={(e) => go(e, l.href)}
+              className={cn(
+                "ink-link text-[13px] tracking-wide transition-colors hover:text-ink",
+                isActive(l.href) ? "text-ink" : "text-muted"
+              )}
+            >
+              {l.name}
+            </Link>
+          ))}
+          <ThemeToggle />
         </nav>
 
-        {/* Controls */}
-        <div className="flex items-center gap-4 z-50">
+        <div className="flex items-center gap-4 md:hidden">
           <ThemeToggle />
-
-          {/* Mobile Menu Toggle */}
           <button
-            className="md:hidden p-2"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            onClick={() => setOpen((o) => !o)}
+            className="eyebrow !text-ink"
+            aria-expanded={open}
+            aria-label="Menu"
           >
-            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+            {open ? "Close" : "Menu"}
           </button>
         </div>
-
-        {/* Mobile Menu */}
-        <AnimatePresence>
-          {mobileMenuOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: -20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="absolute top-14 left-0 w-full bg-stone-50 dark:bg-stone-900 border-b border-stone-200 dark:border-stone-800 flex flex-col px-6 py-4 md:hidden"
-            >
-              {links.map((link) => {
-                const isExternal = link.href.startsWith("http");
-
-                if (isExternal) {
-                  return (
-                    <a
-                      key={link.name}
-                      href={link.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="py-4 text-lg font-medium border-b border-stone-200 dark:border-stone-800 last:border-0"
-                      onClick={() => setMobileMenuOpen(false)}
-                    >
-                      {link.name}
-                    </a>
-                  );
-                }
-
-                return (
-                  <Link
-                    key={link.name}
-                    to={link.href.startsWith("/#") ? "/" : link.href}
-                    className="py-4 text-lg font-medium border-b border-stone-200 dark:border-stone-800 last:border-0"
-                    onClick={(e) => handleNavClick(e, link.href)}
-                  >
-                    {link.name}
-                  </Link>
-                );
-              })}
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
+
+      <AnimatePresence>
+        {open && (
+          <motion.nav
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden md:hidden"
+          >
+            <div className="flex flex-col px-6 pb-8 pt-2">
+              {links.map((l, i) => (
+                <motion.div
+                  key={l.name}
+                  initial={{ y: 12, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ delay: 0.05 * i }}
+                >
+                  <Link
+                    to={l.href.startsWith("/#") ? "/" : l.href}
+                    onClick={(e) => go(e, l.href)}
+                    className="block border-b border-line py-4 font-serif text-4xl"
+                  >
+                    {l.name}
+                  </Link>
+                </motion.div>
+              ))}
+            </div>
+          </motion.nav>
+        )}
+      </AnimatePresence>
     </header>
   );
 }
